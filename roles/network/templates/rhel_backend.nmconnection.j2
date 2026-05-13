@@ -1,0 +1,15 @@
+[connection]
+id={{ item.iface }}
+type=ethernet
+interface-name={{ item.iface }}
+autoconnect=true
+
+[ethernet]
+mtu=9000
+
+[ipv4]
+method=manual
+address1=192.168.{{ item.net }}.{{ node_id }}/24,192.168.{{ item.net }}.254
+
+[ipv6]
+method=ignore

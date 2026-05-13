@@ -1,0 +1,23 @@
+# ======================================================
+# Ubuntu
+# ======================================================
+- name: apply netplan
+  command: netplan apply
+
+# ======================================================
+# RHEL
+# ======================================================
+- name: reload network
+  command: nmcli connection reload
+
+- name: bring up fe0
+  command: nmcli connection up fe0
+  ignore_errors: yes
+
+- name: bring up fe1
+  command: nmcli connection up fe1
+  ignore_errors: yes
+
+- name: apply backend routes
+  command: /usr/local/bin/setup_backend_routes.sh
+  ignore_errors: yes

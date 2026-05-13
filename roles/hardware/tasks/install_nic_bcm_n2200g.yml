@@ -1,0 +1,135 @@
+# ======================================================
+# Broadcom N2200G Driver
+# ======================================================
+
+# ------------------------------------------------------
+# Target version
+# ------------------------------------------------------
+- name: set target BCM driver version
+  set_fact:
+    bcm_target_version: "236.1.155.0c"
+
+# ------------------------------------------------------
+# Detect NIC
+# ------------------------------------------------------
+- name: detect Broadcom NIC
+  shell: lspci -nn | grep -i "14e4:1760"
+  register: bcm_nic_detect
+  changed_when: false
+  failed_when: false
+
+- name: set BCM capability
+  set_fact:
+    has_bcm_nic: "{{ bcm_nic_detect.rc == 0 }}"
+
+- name: skip BCM tasks if no Broadcom NIC
+  set_fact:
+    bcm_skip: true # Set "false" to simulate nic is detected
+  when: bcm_nic_detect.rc != 0
+
+# ------------------------------------------------------
+# Get current driver version
+# ------------------------------------------------------
+- name: get current bnxt_en driver version
+  shell: |
+    "modinfo bnxt_en 2>/dev/null | awk -F': ' '/^version/ {print $2}'"
+  register: bcm_version
+  changed_when: false
+  failed_when: false
+
+# ------------------------------------------------------
+# Normalize version
+# ------------------------------------------------------
+- name: normalize BCM version
+  set_fact:
+    current_bcm_version: "{{ bcm_version.stdout | default('') | trim }}"
+    target_bcm_version: "{{ bcm_target_version | trim }}"
+
+- name: decide if rebuild is needed
+  set_fact:
+    rebuild_bcm: >-
+      {{
+        (bcm_skip == false)
+        and
+        (current_bcm_version != target_bcm_version)
+      }}
+
+# ------------------------------------------------------
+# Debug
+# ------------------------------------------------------
+- name: show BCM driver version status
+  debug:
+    msg: |
+      Current: {{ current_bcm_version }}
+      Target:  {{ target_bcm_version }}
+      Rebuild: {{ rebuild_bcm }}
+
+# ------------------------------------------------------
+# Ensure workspace exists
+# ------------------------------------------------------
+- name: ensure BCM source directory exists
+  file:
+    path: /opt/artifacts/nic/bcm-src
+    state: directory
+    mode: "0755"
+  when: rebuild_bcm
+
+# ------------------------------------------------------
+# Extract driver
+# ------------------------------------------------------
+- name: extract Broadcom driver
+  unarchive:
+    src: "/opt/artifacts/nic/bcm_{{ bcm_target_version }}.tar.gz"
+    dest: /opt/artifacts/nic/bcm-src
+    remote_src: yes
+    extra_opts: [--strip-components=1]
+  when: rebuild_bcm
+
+# ------------------------------------------------------
+# Install driver (nic_wizard)
+# ------------------------------------------------------
+- name: install Broadcom driver via nic_wizard
+  shell: |
+    cd /opt/artifacts/nic/bcm-src/utils/nic_wizard
+    #./nic_wizard installer install -v -f -g -N
+    ./nic_wizard installer install -v -g -N 2>&1 | tee /tmp/install_nic_bcm_n2200g_debug.log
+  environment:
+    PYTHONUNBUFFERED: "1"
+  when: rebuild_bcm
+
+# ------------------------------------------------------
+# Blacklist old driver
+# ------------------------------------------------------
+- name: blacklist bnxt_en
+  copy:
+    dest: /etc/modprobe.d/blacklist-bnxt.conf
+    content: "blacklist bnxt_en\n"
+    mode: "0644"
+  when: rebuild_bcm
+
+# ------------------------------------------------------
+# Rebuild initramfs (RHEL / Ubuntu)
+# ------------------------------------------------------
+- name: rebuild initramfs (RHEL)
+  command: dracut -f
+  when:
+    - rebuild_bcm
+    - ansible_os_family == "RedHat"
+
+- name: rebuild initramfs (Ubuntu)
+  command: update-initramfs -c -k {{ ansible_kernel }}
+  when:
+    - rebuild_bcm
+    - ansible_distribution == "Ubuntu"
+
+# ------------------------------------------------------
+# Verify
+# ------------------------------------------------------
+- name: verify final bnxt_en version
+  shell: "modinfo bnxt_en | awk -F': ' '/^version/ {print $2}'"
+  register: bcm_final_version
+  changed_when: false
+
+- name: show final BCM version
+  debug:
+    msg: "Installed BCM version: {{ bcm_final_version.stdout }}"

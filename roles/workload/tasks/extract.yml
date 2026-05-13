@@ -1,0 +1,23 @@
+# ======================================================
+# Extract workloads (ignore original tar ownership)
+# ======================================================
+
+- name: ensure directories exist
+  file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ workload_user }}"
+    group: "{{ workload_group }}"
+    mode: "0755"
+  loop:
+    - "{{ workload_home }}"
+    - "{{ workload_works_dir }}"
+
+- name: extract workloads
+  loop: "{{ workloads }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+  shell: |
+    tar -xjf /opt/artifacts/amd/{{ item.file }} \
+    -C {{ item.dest }} --no-same-owner

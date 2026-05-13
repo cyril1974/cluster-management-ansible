@@ -1,0 +1,10 @@
+- set_fact:
+    rccl_tests:
+      - { name: "2 nodes", size: 2 }
+      #- { name: "3 nodes", size: 3 }
+      #- { name: "4 nodes", size: 4 }
+
+- include_tasks: rccl_test.yml
+  loop: "{{ rccl_tests }}"
+  loop_control:
+    loop_var: test

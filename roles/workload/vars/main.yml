@@ -1,0 +1,36 @@
+workload_home: "/home/mctadmin"
+workload_works_dir: "/home/mctadmin/works"
+
+workload_user: "mctadmin"
+workload_group: "mctadmins"
+
+workloads:
+  - name: ai-cluster-test
+    file: "ai-cluster-test_20260417.tar.bz2"
+    dest: "{{ workload_home }}"
+
+  - name: TransferBench
+    file: "TransferBench_1f749f2327b9216cff88e11c5523aecd19dadf43.tar.bz2"
+    dest: "{{ workload_works_dir }}"
+
+  - name: rocHPL
+    file: "rocHPL_66f085fa7eb0ebdeb57df7d7dbd813329f22c3d2_20260324.tar.bz2"
+    dest: "{{ workload_works_dir }}"
+
+  - name: rocm-systems
+    file: "rocm-systems_6ed78ec7897206019f8956a6ca763ce939258d6a_20260324.tar.bz2"
+    dest: "{{ workload_works_dir }}"
+
+  - name: rdma-perftest
+    file: "rdma-perftest_5be2b4e99957cac651bbfe3d1425b80a862d70f7_20260324.tar.bz2"
+    dest: "{{ workload_works_dir }}"
+
+docker_images:
+  - name: rocm/device-metrics-exporter
+    tag: v1.4.1.2
+    tar: /opt/artifacts/amd/rocm-device-metrics-exporter-v1.4.1.2.tar
+
+  - name: mitac/rccl-perftest
+    tag: latest
+    tar: /opt/artifacts/amd/mitac-rccl-perftest_latest.tar
+

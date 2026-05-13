@@ -1,0 +1,19 @@
+network:
+  version: 2
+  renderer: networkd
+  ethernets:
+
+{% for i in range(8) %}
+    be{{ i }}:
+      mtu: 9000
+      addresses:
+        - 192.168.{{ i+1 }}.{{ node_id }}/24
+      routes:
+        - to: default
+          via: 192.168.{{ i+1 }}.254
+          table: {{ 101 + i }}
+      routing-policy:
+        - from: 192.168.{{ i+1 }}.{{ node_id }}
+          table: {{ 101 + i }}
+
+{% endfor %}

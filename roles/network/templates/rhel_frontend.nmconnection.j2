@@ -1,0 +1,18 @@
+[connection]
+id={{ item.iface }}
+type=ethernet
+interface-name={{ item.iface }}
+autoconnect=true
+
+[ipv4]
+method=manual
+address1={{ item.ip }}/24,{{ item.gw }}
+
+{% if item.dns %}
+dns={{ item.dns }}
+{% endif %}
+
+never-default={{ 'false' if item.default else 'true' }}
+
+[ipv6]
+method=ignore

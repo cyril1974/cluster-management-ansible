@@ -1,0 +1,6 @@
+- import_tasks: host_identity.yml
+- import_tasks: grub.yml
+- import_tasks: deploy_binaries.yml
+- import_tasks: cron.yml
+- import_tasks: systemd_tuning.yml
+- import_tasks: history.yml

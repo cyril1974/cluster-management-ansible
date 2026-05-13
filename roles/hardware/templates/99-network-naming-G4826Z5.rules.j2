@@ -1,0 +1,23 @@
+# Backend Ports (be0 to be7)
+# ens2f0np0
+SUBSYSTEM=="net", ACTION=="add", KERNELS=="0000:51:00.0", NAME="be8"
+# ens2f1np1
+SUBSYSTEM=="net", ACTION=="add", KERNELS=="0000:51:00.1", NAME="be1"
+# ens2f2np2
+SUBSYSTEM=="net", ACTION=="add", KERNELS=="0000:51:00.2", NAME="be2"
+# ens2f3np3
+SUBSYSTEM=="net", ACTION=="add", KERNELS=="0000:51:00.3", NAME="be3"
+# ens3f0np0
+SUBSYSTEM=="net", ACTION=="add", KERNELS=="0000:53:00.0", NAME="be4"
+# ens3f1np1
+SUBSYSTEM=="net", ACTION=="add", KERNELS=="0000:53:00.1", NAME="be5"
+# ens3f2np2
+SUBSYSTEM=="net", ACTION=="add", KERNELS=="0000:53:00.2", NAME="be6"
+# ens3f3np3
+SUBSYSTEM=="net", ACTION=="add", KERNELS=="0000:53:00.3", NAME="be7"
+
+# Frontend Ports (fe0, fe1)
+# ens3f4np4
+SUBSYSTEM=="net", ACTION=="add", KERNELS=="0000:53:00.4", NAME="fe1"
+# ens3f7np7
+#SUBSYSTEM=="net", ACTION=="add", KERNELS=="0000:33:00.0", NAME="fe1"

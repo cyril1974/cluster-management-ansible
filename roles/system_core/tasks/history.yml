@@ -1,0 +1,13 @@
+- name: Add bash history settings
+  blockinfile:
+    path: /home/mctadmin/.bashrc
+    marker: "# {mark} HISTORY BLOCK"
+    block: |
+      # ---- Bash history setup ----
+      export HISTSIZE=10000
+      export HISTFILESIZE=20000
+      export HISTTIMEFORMAT="%F %T "
+
+      shopt -s histappend
+
+      PROMPT_COMMAND="history -a; history -n; $PROMPT_COMMAND"

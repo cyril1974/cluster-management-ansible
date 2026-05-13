@@ -1,0 +1,10 @@
+- import_tasks: container.yml
+- import_tasks: extract.yml
+- import_tasks: fix_permissions.yml
+#- import_tasks: build.yml
+
+- name: Reboot the system if required
+  ansible.builtin.reboot:
+    msg: "Reboot initiated by Ansible runtime role"
+    reboot_timeout: 600
+    test_command: whoami

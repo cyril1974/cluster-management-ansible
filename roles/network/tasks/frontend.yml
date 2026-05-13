@@ -1,0 +1,44 @@
+- name: calculate node_id
+  set_fact:
+    node_id: "{{ node_id | int }}"
+
+# ======================================================
+# Ubuntu implementation
+# ======================================================
+- name: deploy frontend network (Ubuntu)
+  template:
+    src: ubuntu_frontend.yaml.j2
+    dest: /etc/netplan/frontend.yaml
+    mode: '0644'
+  when: ansible_distribution == "Ubuntu"
+  notify: apply netplan
+
+# ======================================================
+# RHEL implementation
+# ======================================================
+- name: define frontend interfaces
+  set_fact:
+    frontend_ifaces:
+      - iface: fe0
+        #ip: "192.168.21.{{ 10 + (node_id | int) }}"
+        ip: "192.168.{{ 20 + pod_id | int }}.{{ rack_id | int * 10 + node_id | int }}"
+        gw: "192.168.{{ 20 + pod_id | int }}.7"
+        dns: "10.88.1.86;10.88.0.23;"
+        default: true
+        mtu: 1500
+
+      #- iface: fe1
+      #  ip: "192.168.22.{{ 10 + (node_id | int) }}"
+      #  gw: ""
+      #  dns: ""
+      #  default: false
+      #  mtu: 9000
+
+- name: deploy RHEL frontend NIC configs
+  template:
+    src: rhel_frontend.nmconnection.j2
+    dest: "/etc/NetworkManager/system-connections/{{ item.iface }}.nmconnection"
+    mode: '0600'
+  loop: "{{ frontend_ifaces }}"
+  when: ansible_os_family == "RedHat"
+  notify: reload network

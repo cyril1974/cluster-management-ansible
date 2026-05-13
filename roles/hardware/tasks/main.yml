@@ -1,0 +1,4 @@
+- import_tasks: udev_nic_naming.yml
+#- import_tasks: install_nic_intel_e810.yml
+- import_tasks: install_nic_bcm_n2200g.yml
+- import_tasks: install_rocm.yml

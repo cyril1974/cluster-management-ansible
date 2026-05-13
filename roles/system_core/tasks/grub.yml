@@ -1,0 +1,29 @@
+- name: define kernel args
+  set_fact:
+    kernel_args: "amd_iommu=on iommu=pt pci=realloc=off"
+
+# ======================================================
+# Ubuntu implementation
+# ======================================================
+- name: update GRUB_CMDLINE_LINUX (Ubuntu)
+  lineinfile:
+    path: /etc/default/grub
+    regexp: '^GRUB_CMDLINE_LINUX='
+    line: 'GRUB_CMDLINE_LINUX="{{ kernel_args }}"'
+    backrefs: yes
+  when: ansible_distribution == "Ubuntu"
+
+- name: update grub config (Ubuntu)
+  command: update-grub
+  when: ansible_distribution == "Ubuntu"
+
+# ======================================================
+# RHEL family implementation
+# ======================================================
+
+- name: apply kernel args (RHEL)
+  command: >
+    grubby --update-kernel=ALL
+    --args="{{ kernel_args }}"
+  when: ansible_distribution in
+        ["RedHat", "Rocky", "AlmaLinux"]

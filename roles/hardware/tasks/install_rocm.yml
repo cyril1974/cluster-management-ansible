@@ -1,0 +1,123 @@
+# ======================================================
+# ROCm Offline Install (7.2 simplified)
+# Assumption: installer already selected in download role
+# ======================================================
+
+# ------------------------------------------------------
+# Resolve 'undefined' error: Detect OS Key locally
+# ------------------------------------------------------
+- name: detect ROCm OS key for hardware task
+  set_fact:
+    rocm_os_key: >-
+      {{
+        'rhel96' if ansible_os_family == 'RedHat'
+        else 'ubuntu2204' if ansible_distribution == 'Ubuntu' and ansible_distribution_version == '22.04'
+        else 'ubuntu2404' if ansible_distribution == 'Ubuntu' and ansible_distribution_version == '24.04'
+        else 'unsupported'
+      }}
+
+# Ensure installer file mapping is available in this scope
+- name: set ROCm installer file for hardware task
+  set_fact:
+    rocm_installer_file: "{{ rocm_installer_map.get(rocm_os_key, '') }}"
+
+# ------------------------------------------------------
+# Check ROCm existence (NO GPU is OK)
+# ------------------------------------------------------
+- name: check amd-smi version
+  shell: "amd-smi --version 2>/dev/null || true"
+  register: amd_smi_version
+  changed_when: false
+  failed_when: false
+
+- name: debug amd-smi output
+  debug:
+    var: amd_smi_version.stdout
+
+- name: detect ROCm installed state
+  set_fact:
+    rocm_installed: >-
+      {{
+        ('ROCm version:' in amd_smi_version.stdout)
+        and ('7.2' in amd_smi_version.stdout)
+      }}
+
+- name: show install decision
+  debug:
+    msg: "ROCm installed = {{ rocm_installed }}"
+
+- name: skip ROCm install if already installed
+  meta: end_play
+  when: rocm_installed | bool
+
+# ------------------------------------------------------
+# Version (optional for debug)
+# ------------------------------------------------------
+- name: set ROCm version
+  set_fact:
+    rocm_version: "7.2"
+
+# ------------------------------------------------------
+# install ROCm
+# ------------------------------------------------------
+- name: install ROCm offline package (Ubuntu 24.04)
+  shell: |
+    bash /opt/artifacts/{{ rocm_installer_file }} rocm target=/opt gpu-access=all postrocm 2>&1 | tee /tmp/install_rocm_debug.log
+  register: rocm_install
+  changed_when: true
+  when: 
+    - not rocm_installed | bool
+    - rocm_os_key == 'ubuntu2404'
+
+- name: install ROCm offline package (RHEL / Ubuntu 22.04)
+  shell: |
+    bash /opt/artifacts/{{ rocm_installer_file }} 2>&1 | tee /tmp/install_rocm_debug.log
+  register: rocm_install
+  changed_when: true
+  when: 
+    - not rocm_installed | bool
+    - rocm_os_key != 'ubuntu2404'
+
+# ------------------------------------------------------
+# Verify installation from log file
+# ------------------------------------------------------
+- name: check installation log for success keywords
+  shell: grep -Ei "Finished|Success|installed" /tmp/install_rocm_debug.log
+  register: log_check
+  failed_when: false
+  changed_when: false
+  when: rocm_install is defined and not rocm_installed | bool
+
+- name: show installation log status
+  debug:
+    msg: "Installation log verification: {{ 'Success' if log_check.rc == 0 else 'Failed or Log not found' }}"
+  when: log_check.rc is defined
+
+# ------------------------------------------------------
+# Cleanup rocm-installer directory
+# ------------------------------------------------------
+- name: check if rocm-installer directory exists
+  stat:
+    path: "{{ workload_home }}/rocm-installer"
+  register: rocm_folder
+
+- name: remove rocm-installer directory if installation was attempted
+  file:
+    path: "{{ workload_home }}/rocm-installer"
+    state: absent
+  # Only remove if it exists AND we just finished an installation attempt
+  when: 
+    - rocm_folder.stat.exists
+    - (rocm_install is defined and rocm_install.changed) or (log_check.rc is defined and log_check.rc == 0)
+
+# ------------------------------------------------------
+# verify ROCm
+# ------------------------------------------------------
+- name: check ROCm installation (rocminfo)
+  shell: command -v rocminfo || true
+  register: rocm_check
+  changed_when: false
+
+- name: show ROCm check result
+  debug:
+    msg: "rocminfo path: {{ rocm_check.stdout }}"

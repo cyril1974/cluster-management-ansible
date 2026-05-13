@@ -1,0 +1,55 @@
+# ======================================================
+# RHEL cron (@reboot via crontab file)
+# ======================================================
+
+- name: set root cron (RHEL style)
+  cron:
+    name: "numa balancing off"
+    user: root
+    special_time: reboot
+    job: "sh -c 'echo 0 > /proc/sys/kernel/numa_balancing'"
+  when: ansible_os_family == "RedHat"
+
+- name: set cpupower idle (RHEL)
+  cron:
+    name: "cpupower idle set"
+    user: root
+    special_time: reboot
+    job: "/usr/bin/cpupower idle-set -d 2"
+  when: ansible_os_family == "RedHat"
+
+- name: set routing script (RHEL)
+  cron:
+    name: "setup routing"
+    user: root
+    special_time: reboot
+    job: "sleep 5 && /usr/local/bin/setup_routing_mi3xx.sh"
+  when: ansible_os_family == "RedHat"
+
+# ======================================================
+# Ubuntu cron (same logic but Ubuntu path safe)
+# ======================================================
+
+- name: set root cron (Ubuntu)
+  cron:
+    name: "numa balancing off"
+    user: root
+    special_time: reboot
+    job: "sh -c 'echo 0 > /proc/sys/kernel/numa_balancing'"
+  when: ansible_distribution == "Ubuntu"
+
+- name: set cpupower idle (Ubuntu)
+  cron:
+    name: "cpupower idle set"
+    user: root
+    special_time: reboot
+    job: "/usr/bin/cpupower idle-set -d 2"
+  when: ansible_distribution == "Ubuntu"
+
+- name: set routing script (Ubuntu)
+  cron:
+    name: "setup routing"
+    user: root
+    special_time: reboot
+    job: "sleep 5 && /usr/local/bin/setup_routing_mi3xx.sh"
+  when: ansible_distribution == "Ubuntu"

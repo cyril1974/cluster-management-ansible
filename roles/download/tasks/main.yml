@@ -1,0 +1,62 @@
+# ======================================================
+# detect OS key (for ROCm selection)
+# ======================================================
+- name: detect ROCm OS key
+  set_fact:
+    rocm_os_key: >-
+      {{
+        'rhel96' if ansible_os_family == 'RedHat'
+        else 'ubuntu2204' if ansible_distribution == 'Ubuntu' and ansible_distribution_version == '22.04'
+        else 'ubuntu2404' if ansible_distribution == 'Ubuntu' and ansible_distribution_version == '24.04'
+        else 'unsupported'
+      }}
+
+# ======================================================
+# select ROCm installer only (DO NOT modify artifact_list)
+# ======================================================
+- name: set ROCm installer file
+  set_fact:
+    rocm_installer_file: "{{ rocm_installer_map.get(rocm_os_key, '') }}"
+
+# ======================================================
+# build final download list
+# ======================================================
+- name: build final artifact list
+  set_fact:
+    download_artifact_list: >-
+      {{
+        artifact_list
+        | reject('match', 'amd/rocm-offline-install-7\\.2-.*\\.run')
+        | list
+        + ([rocm_installer_file] if rocm_installer_file else [])
+      }}
+
+# ======================================================
+# ensure directories
+# ======================================================
+- name: ensure artifact directory exists
+  file:
+    path: "/opt/artifacts/{{ item | dirname }}"
+    state: directory
+    mode: '0755'
+  loop: "{{ download_artifact_list }}"
+
+# ======================================================
+# download artifacts
+# ======================================================
+- name: download artifacts from mgmt server
+  get_url:
+    url: "{{ artifact_base_url }}/{{ item }}"
+    dest: "/opt/artifacts/{{ item }}"
+    force: no
+  loop: "{{ download_artifact_list }}"
+
+# ======================================================
+# chmod scripts
+# ======================================================
+- name: make shell scripts executable
+  file:
+    path: "/opt/artifacts/{{ item }}"
+    mode: "0755"
+  loop: "{{ download_artifact_list }}"
+  when: item.endswith('.sh')

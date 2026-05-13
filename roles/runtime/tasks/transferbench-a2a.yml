@@ -1,0 +1,12 @@
+    - name: Execute TransferBench
+      shell: TransferBench a2a
+      environment:
+        MPI_HOME: /home/mctadmin/works/rocHPL/tpl/openmpi
+        LD_LIBRARY_PATH: /home/mctadmin/works/rocHPL/tpl/openmpi/lib
+
+      register: tb_result
+      changed_when: false
+
+    - name: Show output
+      debug:
+        var: tb_result.stdout_lines

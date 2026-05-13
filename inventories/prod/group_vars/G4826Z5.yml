@@ -1,0 +1,24 @@
+artifact_list:
+  - nic/bcm_236.1.155.0c.tar.gz
+  - nic/install_nic_bcm_n2200g.sh
+  - nic/ainic_bundle_1.117.5-a-38.tar.gz
+  - nic/install_nic_amd_pensando.sh
+  - nic/ice-2.4.5.tar.gz
+  - nic/install_nic_intel_e810.sh
+  - mitac/disable_acs
+  - mitac/disable_acs.service
+  - mitac/setup_routing_G4826Z5.sh
+  - mitac/env.sh
+  - mitac/dcqcn_pensando.sh
+  - mitac/pfc_pensando.sh
+  - amd/ai-cluster-test_20260417.tar.bz2
+  - amd/TransferBench_1f749f2327b9216cff88e11c5523aecd19dadf43.tar.bz2
+  - amd/rocHPL_66f085fa7eb0ebdeb57df7d7dbd813329f22c3d2_20260324.tar.bz2
+  - amd/rocm-systems_6ed78ec7897206019f8956a6ca763ce939258d6a_20260324.tar.bz2
+  - amd/rdma-perftest_5be2b4e99957cac651bbfe3d1425b80a862d70f7_20260324.tar.bz2
+  - amd/rocm-device-metrics-exporter-v1.4.1.2.tar
+
+rocm_installer_map:
+  rhel96: amd/rocm-offline-install-7.2-rhel96.run
+  ubuntu2204: amd/rocm-offline-install-7.2-ubuntu2204.run
+  ubuntu2404: amd/rocm-offline-install-7.2-ubuntu2404.run

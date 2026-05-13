@@ -1,0 +1,113 @@
+- name: Select nodes for test
+  set_fact:
+    selected_nodes: "{{ rccl_nodes[:test.size] }}"
+
+- name: Define master and workers
+  set_fact:
+    master_node: "{{ selected_nodes[0] }}"
+    worker_nodes: "{{ selected_nodes[1:] }}"
+
+- name: Extract rack name
+  set_fact:
+    rack_name: "{{ master_node.rsplit('-', 1)[0] }}"
+
+- name: Build topology
+  set_fact:
+    rccl_topology: "1r{{ selected_nodes | length }}n"
+
+- name: Show topology
+  debug:
+    msg:
+      - "Test: {{ test.name }}"
+      - "Topology: {{ rccl_topology }}"
+      - "Master: {{ master_node }}"
+      - "Workers: {{ worker_nodes }}"
+      - "Rack: {{ rack_name }}"
+
+- name: Only run on master node
+  meta: end_host
+  when: inventory_hostname != master_node
+
+- name: Check container status
+  delegate_to: "{{ item }}"
+  community.docker.docker_container_info:
+    name: rccl_perftest
+  register: container_info
+  failed_when: false
+  loop: "{{ selected_nodes }}"
+
+- name: Start containers on all nodes
+  delegate_to: "{{ item }}"
+  become: true
+  community.docker.docker_compose_v2:
+    project_name: rccl_perftest
+    definition:
+      services:
+        rccl-perftest:
+          image: mitac/rccl-perftest:latest
+          container_name: rccl_perftest
+          command: /bin/bash
+          tty: true
+          stdin_open: true
+          restart: "no"
+          network_mode: host
+          ipc: host
+          shm_size: 16g
+          devices:
+            - /dev/kfd
+            - /dev/dri
+            - /dev/infiniband
+          cap_add:
+            - SYS_PTRACE
+            - IPC_LOCK
+          security_opt:
+            - seccomp=unconfined
+          volumes:
+            - /shared:/workspace/shared
+            - /opt/rocm:/opt/rocm:ro
+            - /home/mctadmin/works/rocHPL:/workspace/rocHPL:ro
+            - /home/mctadmin/works/rocm-systems/projects/rccl-tests:/workspace/rccl-tests:ro
+            - /home/mctadmin/works/rdma-perftest:/workspace/rdma-perftest:ro
+            - /usr/lib/x86_64-linux-gnu/:/usr/lib/x86_64-linux-gnu/
+            - /lib/x86_64-linux-gnu/:/lib/x86_64-linux-gnu/
+            - /lib/firmware:/lib/firmware:ro
+            - /dev/infiniband:/dev/infiniband
+            - /sys/class/infiniband:/sys/class/infiniband:ro
+            - /sys/class/infiniband_verbs:/sys/class/infiniband_verbs:ro
+            - /usr/local/lib:/usr/local/lib:ro
+            - /usr/local/lib/libbnxt_re-rdmav34.so:/usr/lib/x86_64-linux-gnu/libibverbs/libbnxt_re-rdmav34.so:ro
+  loop: "{{ selected_nodes }}"
+  when: >
+    item not in (container_info.results | map(attribute='item') | list)
+    or
+    (container_info.results
+      | selectattr('item', 'equalto', item)
+      | map(attribute='container')
+      | first | default({}) ).State.Status | default('') != "running"
+
+- name: Wait for cluster to stabilize
+  pause:
+    seconds: 5
+
+- name: Run RCCL test on master
+  delegate_to: "{{ master_node }}"
+  run_once: true
+  community.docker.docker_container_exec:
+    container: rccl_perftest
+    command: >
+      bash -lc "cd /workspace/script &&
+      ./run_rccl_test_pod.sh {{ rccl_topology }} {{ rack_name }}"
+  register: rccl_result
+  failed_when: false
+
+- name: Show RCCL result
+  debug:
+    var: rccl_result.stdout_lines
+
+- name: Cleanup containers after test
+  delegate_to: "{{ item }}"
+  become: true
+  community.docker.docker_container:
+    name: rccl_perftest
+    state: absent
+  loop: "{{ selected_nodes }}"
