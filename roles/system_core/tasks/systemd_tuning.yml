@@ -1,0 +1,39 @@
+# ======================================================
+# Disable network wait service (boot speed optimization)
+# ======================================================
+- name: disable systemd-networkd-wait-online service
+  systemd:
+    name: systemd-networkd-wait-online.service
+    enabled: false
+    state: stopped
+  when: ansible_distribution == "Ubuntu"
+  ignore_errors: true
+
+- name: mask systemd-networkd-wait-online service
+  systemd:
+    name: systemd-networkd-wait-online.service
+    masked: true
+  when: ansible_distribution == "Ubuntu"
+  ignore_errors: true
+
+# ======================================================
+# Enable disable_acs service
+# ======================================================
+- name: reload systemd daemon
+  systemd:
+    daemon_reload: true
+
+- name: enable and start disable_acs service
+  systemd:
+    name: disable_acs.service
+    enabled: true
+    state: started
+
+- name: check disable_acs service status
+  systemd:
+    name: disable_acs.service
+  register: acs_status
+
+- name: show disable_acs status
+  debug:
+    msg: "{{ acs_status.status.ActiveState }}"

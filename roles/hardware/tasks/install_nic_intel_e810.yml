@@ -1,0 +1,106 @@
+# ======================================================
+# Intel E810 Driver (stable version-based)
+# ======================================================
+
+# ------------------------------------------------------
+# Target version
+# ------------------------------------------------------
+- name: set target ICE driver version
+  set_fact:
+    ice_target_version: "2.4.5"
+
+# ------------------------------------------------------
+# Detect NIC
+# ------------------------------------------------------
+- name: detect Intel E810 NIC
+  shell: lspci -nn | grep -iE "8086:1593|8086:159b|8086:159d"
+  register: intel_nic_detect
+  changed_when: false
+  failed_when: false
+
+- name: skip if no Intel NIC
+  meta: end_host
+  when: intel_nic_detect.rc != 0
+
+# ------------------------------------------------------
+# Get driver version (SAFE VERSION)
+# ------------------------------------------------------
+- name: get current ice driver version
+  shell: |
+    "modinfo ice 2>/dev/null | awk -F': ' '/^version/ {print $2}'"
+  register: ice_version
+  changed_when: false
+  failed_when: false
+
+# ------------------------------------------------------
+# Normalize version
+# ------------------------------------------------------
+- name: normalize driver version
+  set_fact:
+    current_ice_version: "{{ ice_version.stdout | default('') | trim }}"
+    target_ice_version: "{{ ice_target_version | trim }}"
+
+- name: decide if rebuild is needed
+  set_fact:
+    rebuild_ice: "{{ current_ice_version != target_ice_version }}"
+
+# ------------------------------------------------------
+# Debug
+# ------------------------------------------------------
+- name: show driver version status
+  debug:
+    msg: |
+      Current: {{ current_ice_version }}
+      Target:  {{ ice_target_version }}
+      Rebuild: {{ rebuild_ice }}
+
+# ------------------------------------------------------
+# Ensure workspace exists
+# ------------------------------------------------------
+- name: ensure ICE source directory exists
+  file:
+    path: /opt/artifacts/nic/ice-src
+    state: directory
+    mode: "0755"
+  when: rebuild_ice
+
+# ------------------------------------------------------
+# Extract driver
+# ------------------------------------------------------
+- name: extract Intel ICE driver
+  unarchive:
+    src: /opt/artifacts/nic/ice-2.4.5.tar.gz
+    dest: /opt/artifacts/nic/ice-src
+    remote_src: yes
+    extra_opts: [--strip-components=1]
+  when: rebuild_ice
+
+# ------------------------------------------------------
+# Build
+# ------------------------------------------------------
+- name: build Intel ICE driver
+  shell: make -j$(nproc) 2>&1 | tee /tmp/install_nic_intel_ice_debug.log
+  args:
+    chdir: /opt/artifacts/nic/ice-src/src
+  when: rebuild_ice
+
+# ------------------------------------------------------
+#  Install
+# ------------------------------------------------------
+- name: install Intel ICE driver
+  shell: make install -j$(nproc)
+  args:
+    chdir: /opt/artifacts/nic/ice-src/src
+  when: rebuild_ice
+
+# ------------------------------------------------------
+# Verify
+# ------------------------------------------------------
+- name: verify final driver version
+  shell: "modinfo ice | awk -F': ' '/^version/ {print $2}'"
+  register: final_version
+  changed_when: false
+
+- name: show final version
+  debug:
+    msg: "Installed ICE version: {{ final_version.stdout }}"

@@ -1,0 +1,408 @@
+    - name: Check Software & System Information
+      shell: |
+        cpu=$(awk -F: '/model name/ {print $2; exit}' /proc/cpuinfo | sed -E 's/^[ \t]+//; s/ *[0-9]+-Core Processor//')
+        os=$(grep PRETTY_NAME /etc/os-release | cut -d= -f2 | tr -d '"')
+        docker=$(docker --version 2>/dev/null || echo "Not Installed")
+        k8s=$(kubectl version --client 2>/dev/null | grep "Client Version" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || echo "Not Installed")
+
+        echo "{
+          \"cpu\": \"$cpu\",
+          \"os\": \"$os\",
+          \"docker\": \"$docker\",
+          \"k8s\": \"$k8s\"
+        }"
+      register: sysinfo_raw
+      changed_when: false
+
+    - name: Parse Software & System Information
+      vars:
+        sys: "{{ sysinfo_raw.stdout | from_json }}"
+      set_fact:
+        cpu_model: "{{ sys.cpu }}"
+        os_pretty: "{{ sys.os }}"
+        docker_version: "{{ sys.docker }}"
+        k8s_version: "{{ sys.k8s }}"
+
+    - name: Check GPU Information
+      shell: |
+        smi=$(amd-smi 2>/dev/null)
+        amdsmi=$(echo "$smi" | grep "ROCm version" | awk '{print $3}' | head -1)
+        rocm=$(echo "$smi" | grep -oP 'ROCm version:\s*\K[0-9.]+' | head -1)
+        driver=$(echo "$smi" | awk -F'version:' '/amdgpu version/ {print $2}' | awk '{print $1}' | head -1)
+        #count=$(echo "$smi" | grep -c "AMD Instinct")
+        count=$(echo "$smi" | grep -Ec '^\| [0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-9]')
+        vram=$(echo "$smi" | grep -oE '[0-9]+/[0-9]+ MB' | head -1 | cut -d/ -f2 | awk '{print $1}')
+        gfx=$(rocminfo 2>/dev/null | awk '/Name:/ && /gfx/ {print $2; exit}')
+        miopen=$(MIOpenDriver --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+
+        echo "{
+          \"rocm\": \"${rocm:-N/A}\",
+          \"amdsmi\": \"${amdsmi:-N/A}\",
+          \"driver\": \"${driver:-N/A}\",
+          \"count\": ${count:-0},
+          \"vram\": ${vram:-0},
+          \"gfx\": \"${gfx:-unknown}\",
+          \"miopen\": \"${miopen:-N/A}\"
+        }"
+      register: gpu_raw
+      changed_when: false
+
+    - name: Parse GPU Information
+      vars:
+        gpu: "{{ gpu_raw.stdout | from_json }}"
+      set_fact:
+        rocm_version: "{{ gpu.rocm }}"
+        amdsmi_version: "{{ gpu.amdsmi }}"
+        driver_version: "{{ gpu.driver }}"
+        gpu_count: "{{ gpu.count }}"
+        vram_mb: "{{ gpu.vram }}"
+        gpu_gfx: "{{ gpu.gfx }}"
+        miopen_version: "{{ gpu.miopen }}"
+        gpu_model_name: >-
+          {{
+            gpu_model_map[gpu.gfx]
+            | default('Unknown GPU (' ~ gpu.gfx ~ ')')
+          }}
+
+    - name: Check NIC Information
+      shell: |
+        iface=$(ls /sys/class/net | grep -E '^(be|ens|enp|mlx)' | head -n 1)
+
+        if [ -z "$iface" ]; then
+          echo '{"iface":"N/A","link":"no","speed":0}'
+          exit 0
+        fi
+
+        link=$(ethtool "$iface" 2>/dev/null | awk -F': ' '/Link detected/ {print ($2 ~ /yes/ ? "yes" : "no")}')
+        speed=$(cat /sys/class/net/$iface/speed 2>/dev/null || echo 0)
+
+        echo "{\"iface\":\"$iface\",\"link\":\"$link\",\"speed\":$speed}"
+      register: nic_raw
+      changed_when: false
+
+    - name: Parse NIC Information
+      vars:
+        nic: "{{ nic_raw.stdout | from_json }}"
+      set_fact:
+        nic_iface: "{{ nic.iface }}"
+        nic_status: "{{ 'UP' if 'yes' in nic.link else 'DOWN' }}"
+        nic_display: >-
+          {{
+            (nic.speed // 1000 ~ ' Gb/s')
+            if 'yes' in nic.link and (nic.speed | int) > 0
+            else 'Link Down'
+          }}
+
+    - name: Check RoCE Support Capacity
+      shell: "ls /sys/class/infiniband 2>/dev/null || true"
+      register: roce_check
+      changed_when: false
+
+    - name: Parse RoCE Support Status
+      set_fact:
+        roce_enabled: "{{ (roce_check.stdout | default('')) | length > 0 }}"
+
+    - name: Check Disk Information
+      shell: |
+        lsblk -dn -b -o NAME,TYPE \
+        | awk '$2=="disk"{print "/dev/"$1}' \
+        | xargs -I{} blockdev --getsize64 {} \
+        | awk '
+        function human(x) {
+          tb = x/1024/1024/1024/1024
+          if (tb >= 1) return sprintf("%.2fT", tb)
+          return sprintf("%.0fG", x/1024/1024/1024)
+        }
+        {
+          size = human($1)
+          count[size]++
+        }
+        END {
+          first=1
+          for (k in count) {
+            if (!first) printf ", "
+            printf "%d x %s", count[k], k
+            first=0
+          }
+        }'
+      register: disk_group
+      changed_when: false
+
+    - name: Set BMC IP based on hostname
+      set_fact:
+        bmc: "{{ bmc_info_map[inventory_hostname] }}"
+
+    - name: Get BKC Firmware Version
+      shell: |
+        curl -k -u {{ bmc.username }}:{{ bmc.password }} -s https://{{ bmc.ip }}/redfish/v1/UpdateService/FirmwareInventory/bundle_active
+      register: bkc_fw_raw
+      delegate_to: localhost
+      changed_when: false
+
+    - name: Parse BKC firmware version
+      set_fact:
+        bkc_version: "{{ (bkc_fw_raw.stdout | from_json).Oem.VersionID.ComponentDetails }}"
+
+    - name: Get Hardware System Information
+      shell: |
+        curl -k -u {{ bmc.username }}:{{ bmc.password }} -s https://{{ bmc.ip }}/redfish/v1/Systems/Self
+      register: system_info_raw
+      delegate_to: localhost
+      changed_when: false
+
+    - name: Parse Serial Number
+      set_fact:
+        serial_number: >-
+          {{
+            (
+              (system_info_raw.stdout | default('{}') | from_json).SerialNumber
+              | default('N/A')
+            )
+            | string
+            | trim
+          }}
+
+    - name: Parse Model Name
+      set_fact:
+        model_name: >-
+          {{
+            (
+              (system_info_raw.stdout | default('{}') | from_json).Model
+              | default('')
+              | string
+              | regex_search('G[0-9]{4}Z[0-9]')
+            )
+            | default('N/A')
+          }}
+
+    - name: Get BIOS Version
+      shell: |
+        curl -k -u {{ bmc.username }}:{{ bmc.password }} -s https://{{ bmc.ip }}/redfish/v1/UpdateService/FirmwareInventory/BIOS
+      register: bios_raw
+      delegate_to: localhost
+      changed_when: false
+
+    - name: Parse BIOS Version
+      set_fact:
+        bios_version: >-
+          {{
+            (
+              (bios_raw.stdout | default('{}') | from_json).Version
+              | default('')
+              | regex_replace('^V', '')
+              | regex_replace(' \(.*\)', '')
+            )
+            | default('N/A')
+          }}
+
+    - name: Get BMC Version
+      shell: |
+        curl -k -u {{ bmc.username }}:{{ bmc.password }} -s https://{{ bmc.ip }}/redfish/v1/UpdateService/FirmwareInventory/BMC
+      register: bmc_raw
+      delegate_to: localhost
+      changed_when: false
+
+    - name: Parse BMC Version
+      set_fact:
+        bmc_version: >-
+          {{
+            (
+              (bmc_raw.stdout | default('{}') | from_json).Version
+              | default('N/A')
+            )
+          }}
+
+    - name: Get CPLD Version
+      shell: |
+        primary=$(curl -k -u {{ bmc.username }}:{{ bmc.password }} -s https://{{ bmc.ip }}/redfish/v1/UpdateService/FirmwareInventory/MB_CPLD)
+        version=$(echo "$primary" | jq -r '.Version // empty' 2>/dev/null)
+
+        if [ -n "$version" ]; then
+          echo "$version"
+        else
+          fallback=$(curl -k -u {{ bmc.username }}:{{ bmc.password }} -s https://{{ bmc.ip }}/redfish/v1/UpdateService/FirmwareInventory/CPLD)
+          echo "$fallback" | jq -r '.Version // "N/A"' 2>/dev/null
+        fi
+      register: cpld_version_raw
+      delegate_to: localhost
+      changed_when: false
+
+    - name: Parse CPLD Version
+      set_fact:
+        cpld_version: >-
+          {{
+            (
+              cpld_version_raw.stdout
+              | default('N/A')
+              | string
+              | trim
+              | regex_replace('^v', '')
+              | regex_replace('^V', '')
+            )
+          }}
+
+    - name: Show System Information
+      debug:
+        msg:
+          - "System Model Name: {{ model_name }}"
+          - "System Serial Number: {{ serial_number }}"
+          - "BIOS Version: {{ bios_version }}"
+          - "BMC Version: {{ bmc_version }}"
+          - "CPLD Version: {{ cpld_version }}"
+          - "BKC Version: {{ bkc_version }}"
+          - "CPU: {{ ansible_processor_count }} x {{ cpu_model }}, {{ ansible_processor_vcpus }} Cores"
+          - "RAM: {{ (ansible_memtotal_mb / 1024) | round(2) }} GB"
+          - "GPU: {{ gpu_count }} x {{ gpu_model_name }} ({{ gpu_gfx }}), ~{{ (vram_mb | int / 1024) | round(0) }} GB VRAM per GPU"
+          - "NIC: {{ nic_display  }} | RoCE: {{ 'YES' if roce_enabled else 'NO' }}"
+          - "Disk: {{ disk_group.stdout }}"
+          - "Hostname: {{ inventory_hostname }}"
+          - "OS: {{ os_pretty }}"
+          - "Kernel: {{ ansible_kernel }}"
+          - "ROCm Version: {{ rocm_version }}"
+          - "AMD SMI Version: {{ amdsmi_version }}"
+          - "AMDGPU Driver Version: {{ driver_version }}"
+          - "Docker Version: {{ docker_version | default('Not Installed') }}"
+          - "K8s Version: {{ k8s_version | default('Not Installed') }}"
+          - "MIOpen Driver Version: {{ miopen_version | default('Not Installed') }}"
+
+    - name: Collect system info and identify mismatches
+      # Merging data collection and comparison logic into one task for efficiency
+      set_fact:
+        # 1. Define the actual state (must match vars/main.yml format)
+        system_info:
+          System Model Name: "{{ model_name }}"
+          System Serial Number: "{{ serial_number }}"
+          BIOS Version: "{{ bios_version }}"
+          BMC Version: "{{ bmc_version }}"
+          CPLD Version: "{{ cpld_version }}"
+          BKC Version: "{{ bkc_version }}"
+          CPU: "{{ ansible_processor_count }} x {{ cpu_model }}"
+          GPU: "{{ gpu_count }} x {{ gpu_model_name }}"
+          OS: "{{ os_pretty }}"
+          Kernel: "{{ ansible_kernel }}"
+          ROCm Version: "{{ rocm_version }}"
+          AMD SMI Version: "{{ amdsmi_version }}"
+          AMDGPU Driver Version: "{{ driver_version }}"
+          Docker Version: "{{ docker_version | default('Not Installed') }}"
+          K8s Version: "{{ k8s_version | default('Not Installed') }}"
+          MIOpen Driver Version: "{{ miopen_version | default('Not Installed') }}"
+        
+        # 2. Identify host profile
+        host_profile: "{{ host_profiles[inventory_hostname] }}"
+
+        # 3. Compare logic (Using host_profiles directly to bypass sequential dependency)
+        mismatches_json: >-
+          {%- set results = [] -%}
+          {%- set expected = expected_versions[host_profiles[inventory_hostname]] -%}
+          {%- for key, expected_val in expected.items() -%}
+            {%- set actual_val = (
+              {
+                'System Model Name': model_name,
+                'System Serial Number': serial_number,
+                'BIOS Version': bios_version,
+                'BMC Version': bmc_version,
+                'CPLD Version': cpld_version,
+                'BKC Version': bkc_version,
+                'CPU': ansible_processor_count ~ ' x ' ~ cpu_model,
+                'GPU': gpu_count ~ ' x ' ~ gpu_model_name,
+                'OS': os_pretty,
+                'Kernel': ansible_kernel,
+                'ROCm Version': rocm_version,
+                'AMD SMI Version': amdsmi_version,
+                'AMDGPU Driver Version': driver_version,
+                'Docker Version': docker_version | default('Not Installed'),
+                'K8s Version': k8s_version | default('Not Installed'),
+                'MIOpen Driver Version': miopen_version | default('Not Installed')
+              }[key] | default('NOT_FOUND')
+            ) -%}
+            {%- if actual_val != expected_val -%}
+              {%- set _ = results.append(key ~ " | expected=" ~ expected_val ~ " | actual=" ~ actual_val) -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {{ results | to_json }}
+
+    - name: Display Validation Report
+      # Final report using stable ASCII symbols
+      vars:
+        mismatch_list: "{{ mismatches_json | from_json }}"
+      debug:
+        msg: |
+          ==================================================
+          Host     : {{ inventory_hostname }}
+          Profile  : {{ host_profile }}
+          Status   : {{ '[ FAIL ]' if mismatch_list | length > 0 else '[ PASS ]' }}
+          --------------------------------------------------
+          {% if mismatch_list | length > 0 %}
+          MISMATCHES DETECTED:
+          {% for line in mismatch_list %}
+          - {{ line }}
+          {% endfor %}
+          {% else %}
+          SUCCESS: All versions match the profile.
+          {% endif %}
+          ==================================================
+      when: host_profile is defined
+
+    - name: Ensure local log directory exists
+      # Create the directory on the Ansible Control Machine (Host)
+      delegate_to: localhost
+      file:
+        path: "{{ log_path | default('./test_logs') }}"
+        state: directory
+      # Only need to run this once even if testing 100 nodes
+      run_once: true
+
+    - name: Generate timestamp if not defined
+      set_fact:
+        timestamp: "{{ lookup('pipe', 'date +%Y%m%d_%H%M%S') }}"
+      run_once: true
+      when: timestamp is undefined
+
+    - name: Save system info and report to local Host machine
+      # Write the log file to the Host machine
+      delegate_to: localhost
+      copy:
+        dest: "{{ log_path | default('./test_logs') }}/{{ timestamp }}_{{ inventory_hostname }}_device_info_result.log"
+        content: |
+          [ PART 1 : System Information ]
+          --------------------------------------------------
+          - System Model Name: {{ model_name }}
+          - System Serial Number: {{ serial_number }}
+          - BIOS Version: {{ bios_version }}
+          - BMC Version: {{ bmc_version }}
+          - CPLD Version: {{ cpld_version }}
+          - BKC Version: {{ bkc_version }}
+          - CPU: {{ ansible_processor_count }} x {{ cpu_model }}, {{ ansible_processor_vcpus }} Cores
+          - RAM: {{ (ansible_memtotal_mb / 1024) | round(2) }} GB
+          - GPU: {{ gpu_count }} x {{ gpu_model_name }} ({{ gpu_gfx }}), ~{{ (vram_mb | int / 1024) | round(0) }} GB VRAM per GPU
+          - NIC: {{ nic_display }} | RoCE: {{ 'YES' if roce_enabled else 'NO' }}
+          - Disk: {{ disk_group.stdout }}
+          - Hostname: {{ inventory_hostname }}
+          - OS: {{ os_pretty }}
+          - Kernel: {{ ansible_kernel }}
+          - ROCm Version: {{ rocm_version }}
+          - AMD SMI Version: {{ amdsmi_version }}
+          - AMDGPU Driver Version: {{ driver_version }}
+          - Docker Version: {{ docker_version | default('Not Installed') }}
+          - K8s Version: {{ k8s_version | default('Not Installed') }}
+          - MIOpen Driver Version: {{ miopen_version | default('Not Installed') }}
+
+          [ PART 2 : Validation Report ]
+          --------------------------------------------------
+          ==================================================
+          Host     : {{ inventory_hostname }}
+          Profile  : {{ host_profile }}
+          Status   : {{ '[ FAIL ]' if (mismatches_json | from_json | length > 0) else '[ PASS ]' }}
+          --------------------------------------------------
+          {% set mismatch_list = mismatches_json | from_json %}
+          {% if mismatch_list | length > 0 %}
+          MISMATCHES DETECTED:
+          {% for line in mismatch_list %}
+          - {{ line }}
+          {% endfor %}
+          {% else %}
+          SUCCESS: All versions match the profile.
+          {% endif %}
+          ==================================================
+      when: host_profile is defined
+

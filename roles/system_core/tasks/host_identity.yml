@@ -1,0 +1,37 @@
+# ==========================================
+# Host Identity + Cluster /etc/hosts
+# Stable production-safe version
+# ==========================================
+
+- name: Generate hostname
+  set_fact:
+    new_hostname: "p{{ '%02d' | format(pod_id | int) }}-r{{ '%02d' | format(rack_id | int) }}-n{{ '%02d' | format(node_id | int) }}"
+
+- name: Generate node IP
+  set_fact:
+    node_ip: "192.168.{{ 20 + pod_id | int }}.{{ rack_id | int * 10 + node_id | int }}"
+
+- name: Apply hostname
+  hostname:
+    name: "{{ new_hostname }}"
+
+# =========================
+# Render /etc/hosts from template
+# =========================
+
+- name: Render hosts file content
+  template:
+    src: hosts.j2
+    dest: /tmp/hosts.generated
+    mode: "0644"
+
+- name: Read generated hosts
+  slurp:
+    src: /tmp/hosts.generated
+  register: hosts_file
+
+- name: Apply /etc/hosts
+  blockinfile:
+    path: /etc/hosts
+    marker: "# {mark} ANSIBLE MANAGED HOSTS"
+    block: "{{ hosts_file.content | b64decode }}"

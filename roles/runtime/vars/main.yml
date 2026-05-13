@@ -1,0 +1,80 @@
+rccl_nodes:
+  - p01-r01-n01
+  - p01-r01-n02
+  - p01-r01-n03
+  - p01-r01-n04
+
+gpu_model_map:
+  gfx942: "AMD Instinct MI325X"
+  gfx950: "AMD Instinct MI355X"
+
+expected_versions:
+  mi355x:
+    # System Info
+    System Model Name: "G4826Z5"
+    BIOS Version: "0.08"
+    BMC Version: "0.30.0"
+    CPLD Version: "0.04"
+    BKC Version: "01.25.17.07"
+    # Hardware Specs
+    CPU: "2 x AMD EPYC 9755"
+    GPU: "8 x AMD Instinct MI355X"
+    # Software & Environment
+    OS: "Ubuntu 24.04.4 LTS"
+    Kernel: "6.8.0-100-generic"
+    ROCm Version: "7.2.3"
+    AMD SMI Version: "26.2.2+c2d9476115"
+    AMDGPU Driver Version: "6.16.13"
+    Docker Version: "Docker version 29.2.1, build a5c7197"
+    K8s Version: "1.35.3"
+    MIOpen Driver Version: "3.5.1"
+
+  mi325x:
+    # System Info
+    System Model Name: "G8825Z5"
+    BIOS Version: "1.04"
+    BMC Version: "1.02.0"
+    CPLD Version: "0.03"
+    BKC Version: "00.25.04.02"
+    # Hardware Specs
+    CPU: "2 x AMD EPYC 9575F"
+    GPU: "8 x AMD Instinct MI325X"
+    # Software & Environment
+    OS: "Ubuntu 22.04.5 LTS"
+    Kernel: "5.15.0-174-generic"
+    ROCm Version: "7.1.1"
+    AMD SMI Version: "26.2.0+021c61fc"
+    AMDGPU Driver Version: "6.16.6"
+    Docker Version: "Docker version 29.1.3, build 29.1.3-0ubuntu3~22.04.2"
+    K8s Version: "1.29.15"
+    MIOpen Driver Version: "3.5.1"
+
+host_profiles:
+  mi355xs-1: mi355x
+  mi325xr-1: mi325x
+
+bmc_info_map:
+  mi325xr-1:
+    ip: 192.168.21.101
+    username: root
+    password: P@ssw0rd
+
+  mi325xr-2:
+    ip: 192.168.21.102
+    username: root
+    password: P@ssw0rd
+
+  mi325xr-3:
+    ip: 192.168.21.103
+    username: root
+    password: P@ssw0rd
+
+  mi325xr-4:
+    ip: 192.168.21.104
+    username: root
+    password: P@ssw0rd
+
+  mi355xs-1:
+    ip: 192.168.21.105
+    username: root
+    password: P@ssw0rd

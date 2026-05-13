@@ -1,0 +1,42 @@
+# ======================================================
+# Backend network
+# ======================================================
+
+- name: calculate node_id
+  set_fact:
+    node_id: "{{ node_id | int }}"
+
+# ---------------- Ubuntu ----------------
+- name: deploy Ubuntu backend
+  template:
+    src: ubuntu_backend.yaml.j2
+    dest: /etc/netplan/backend.yaml
+    mode: '0644'
+  when: ansible_distribution == "Ubuntu"
+  notify: apply netplan
+
+# ---------------- RHEL ----------------
+- name: deploy RHEL backend NIC configs
+  template:
+    src: rhel_backend.nmconnection.j2
+    dest: "/etc/NetworkManager/system-connections/{{ item.iface }}.nmconnection"
+    mode: '0600'
+  loop:
+    - { iface: "be0", net: 1 }
+    - { iface: "be1", net: 2 }
+    - { iface: "be2", net: 3 }
+    - { iface: "be3", net: 4 }
+    - { iface: "be4", net: 5 }
+    - { iface: "be5", net: 6 }
+    - { iface: "be6", net: 7 }
+    - { iface: "be7", net: 8 }
+  when: ansible_os_family == "RedHat"
+  notify: reload network
+
+- name: deploy backend routing script (RHEL)
+  template:
+    src: rhel_backend_routes.sh.j2
+    dest: /usr/local/bin/setup_backend_routes.sh
+    mode: '0755'
+  when: ansible_os_family == "RedHat"
+  notify: apply backend routes

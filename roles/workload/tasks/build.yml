@@ -1,0 +1,45 @@
+# ======================================================
+# Workload build execution
+# rocHPL + RCCL + perftest
+# ======================================================
+- name: ensure workload home exists
+  file:
+    path: /home/mctadmin/ai-cluster-test
+    state: directory
+    owner: mctadmin
+    group: mctadmins
+    mode: "0755"
+
+# ------------------------------------------------------
+# rocHPL + RCCL
+# ------------------------------------------------------
+- name: run rocHPL + RCCL install script
+  become: true
+  become_user: mctadmin
+  environment:
+    HOME: /home/mctadmin
+  shell: |
+    set -e
+    cd /home/mctadmin/ai-cluster-test
+
+    bash scripts/install/broadcom/install_rocHPL_rccl.sh 2>&1 | tee /tmp/install_rocHPL_rccl_debug.log
+  args:
+    executable: /bin/bash
+  register: roc_hpl_result
+
+# ------------------------------------------------------
+# perftest
+# ------------------------------------------------------
+- name: run perftest install script
+  become: true
+  become_user: mctadmin
+  environment:
+    HOME: /home/mctadmin
+  shell: |
+    set -e
+    cd /home/mctadmin/ai-cluster-test
+
+    bash scripts/install/broadcom/install_perftest.sh 2>&1 | tee /tmp/install_perftest_debug.log
+  args:
+    executable: /bin/bash
+  register: perftest_result

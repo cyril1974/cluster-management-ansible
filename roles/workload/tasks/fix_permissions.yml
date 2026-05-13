@@ -1,0 +1,17 @@
+# ======================================================
+# Force correct ownership (IMPORTANT)
+# ======================================================
+
+- name: fix ownership for workload home
+  file:
+    path: "{{ workload_home }}"
+    owner: "{{ workload_user }}"
+    group: "{{ workload_group }}"
+    recurse: yes
+
+- name: fix ownership for works dir
+  file:
+    path: "{{ workload_works_dir }}"
+    owner: "{{ workload_user }}"
+    group: "{{ workload_group }}"
+    recurse: yes

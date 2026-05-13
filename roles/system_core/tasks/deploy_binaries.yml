@@ -1,0 +1,78 @@
+# ======================================================
+# Base binaries (always installed)
+# ======================================================
+- name: define base binaries
+  set_fact:
+    base_binaries:
+      - src: /opt/artifacts/mitac/disable_acs
+        dest: /usr/local/bin/disable_acs
+        mode: "0755"
+
+      - src: /opt/artifacts/mitac/disable_acs.service
+        dest: /etc/systemd/system/disable_acs.service
+        mode: "0755"
+
+      - src: /opt/artifacts/mitac/env.sh
+        dest: /etc/profile.d/env.sh
+        mode: "0755"
+
+      - src: /opt/artifacts/mitac/dcqcn_pensando.sh
+        dest: /usr/local/bin/dcqcn.sh
+        mode: "0755"
+
+      - src: /opt/artifacts/mitac/pfc_pensando.sh
+        dest: /usr/local/bin/pfc.sh
+        mode: "0755"
+
+# ======================================================
+# Specific SKU (G8825Z5/G4825Z6)
+# ======================================================
+- name: define G8825Z5 routing binary
+  set_fact:
+    gpu_binaries:
+      - src: /opt/artifacts/mitac/setup_routing_G8825Z5.sh
+        dest: /usr/local/bin/setup_routing_mi3xx.sh
+        mode: "0755"
+  when: "'G8825Z5' in group_names"
+
+- name: define G4826Z5 routing binary
+  set_fact:
+    gpu_binaries:
+      - src: /opt/artifacts/mitac/setup_routing_G4826Z5.sh
+        dest: /usr/local/bin/setup_routing_mi3xx.sh
+        mode: "0755"
+  when: "'G4826Z5' in group_names"
+
+# ======================================================
+# Merge final list
+# ======================================================
+- name: build final binary list
+  set_fact:
+    binaries_to_deploy: "{{ base_binaries + (gpu_binaries | default([])) }}"
+
+# ======================================================
+# Safety check (optional but recommended)
+# ======================================================
+- name: check source exists
+  stat:
+    path: "{{ item.src }}"
+  loop: "{{ binaries_to_deploy }}"
+  register: stat_results
+
+- name: fail if missing files
+  fail:
+    msg: "Missing file: {{ item.item.src }}"
+  when: not item.stat.exists
+  loop: "{{ stat_results.results }}"
+
+# ======================================================
+# Deploy binaries
+# ======================================================
+- name: deploy system binaries to specific path
+  copy:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    mode: "{{ item.mode }}"
+    remote_src: true
+  loop: "{{ binaries_to_deploy }}"
+

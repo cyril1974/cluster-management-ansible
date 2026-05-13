@@ -1,0 +1,47 @@
+# ======================================================
+# Select template based on hardware group
+# ======================================================
+- name: select NIC naming template
+  set_fact:
+    nic_template: >-
+      {{
+        '99-network-naming-G8825Z5.rules.j2'
+        if 'G8825Z5' in group_names
+        else
+        '99-network-naming-G4826Z5.rules.j2'
+      }}
+
+- name: configure AMD GPU udev access rule template
+  set_fact:
+    gpu_udev_template: "70-amdgpu.rules.rules.j2"
+
+# ======================================================
+# Deploy udev rule
+# ======================================================
+- name: install NIC naming udev rules
+  template:
+    src: "{{ nic_template }}"
+    dest: /etc/udev/rules.d/99-network-naming.rules
+    mode: "0644"
+
+- name: install AMD GPU udev access rules
+  template:
+    src: "{{ gpu_udev_template }}"
+    dest: /etc/udev/rules.d/70-amdgpu.rules.rules
+    mode: "0644"
+
+# ======================================================
+# Reload udev
+# ======================================================
+
+- name: reload udev rules
+  command: udevadm control --reload-rules
+
+- name: trigger udev for network devices
+  command: udevadm trigger --subsystem-match=net
+
+# ======================================================
+# Wait for udev to finish processing
+# ======================================================
+- name: wait for udev settle
+  command: udevadm settle

@@ -1,0 +1,4 @@
+#- include_tasks: device-info.yml
+#- include_tasks: transferbench-a2a.yml
+#- include_tasks: rccl_pipeline.yml
+
