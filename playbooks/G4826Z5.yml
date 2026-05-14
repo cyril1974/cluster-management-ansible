@@ -1,0 +1,11 @@
+- hosts: G4826Z5
+  become: true
+  serial: 4
+
+  roles:
+    - { role: download, tags: download }
+    - { role: system_core, tags: system_core }
+    - { role: hardware, tags: hardware }
+    - { role: network, tags: network }
+    - { role: workload, tags: workload }
+    - { role: runtime, tags: runtime }

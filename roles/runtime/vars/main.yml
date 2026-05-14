@@ -50,26 +50,29 @@ expected_versions:
     MIOpen Driver Version: "3.5.1"
 
 host_profiles:
+  p01-r01-n01: mi325x
+  p01-ro1-n02: mi325x
+  p01-ro1-n03: mi325x
+  p01-ro1-n04: mi325x
   mi355xs-1: mi355x
-  mi325xr-1: mi325x
 
 bmc_info_map:
-  mi325xr-1:
+  p01-r01-n01:
     ip: 192.168.21.101
     username: root
     password: P@ssw0rd
 
-  mi325xr-2:
+  p01-r01-n01:
     ip: 192.168.21.102
     username: root
     password: P@ssw0rd
 
-  mi325xr-3:
+  p01-r01-n01:
     ip: 192.168.21.103
     username: root
     password: P@ssw0rd
 
-  mi325xr-4:
+  p01-r01-n01:
     ip: 192.168.21.104
     username: root
     password: P@ssw0rd

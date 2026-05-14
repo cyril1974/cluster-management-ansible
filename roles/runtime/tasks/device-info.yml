@@ -4,12 +4,14 @@
         os=$(grep PRETTY_NAME /etc/os-release | cut -d= -f2 | tr -d '"')
         docker=$(docker --version 2>/dev/null || echo "Not Installed")
         k8s=$(kubectl version --client 2>/dev/null | grep "Client Version" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || echo "Not Installed")
+        actual_hostname=$(hostname)
 
         echo "{
           \"cpu\": \"$cpu\",
           \"os\": \"$os\",
           \"docker\": \"$docker\",
-          \"k8s\": \"$k8s\"
+          \"k8s\": \"$k8s\",
+          \"hostname\": \"$actual_hostname\"
         }"
       register: sysinfo_raw
       changed_when: false
@@ -22,6 +24,7 @@
         os_pretty: "{{ sys.os }}"
         docker_version: "{{ sys.docker }}"
         k8s_version: "{{ sys.k8s }}"
+        hostname_info: "{{ sys.hostname }}"
 
     - name: Check GPU Information
       shell: |
@@ -132,16 +135,30 @@
       set_fact:
         bmc: "{{ bmc_info_map[inventory_hostname] }}"
 
+    - name: "Check if BMC (Redfish) is reachable"
+      wait_for:
+        host: "{{ bmc.ip }}"
+        port: 443
+        state: started
+        timeout: 3
+        connect_timeout: 3
+      register: bmc_check
+      delegate_to: localhost
+      connection: local
+      ignore_errors: yes
+
     - name: Get BKC Firmware Version
       shell: |
         curl -k -u {{ bmc.username }}:{{ bmc.password }} -s https://{{ bmc.ip }}/redfish/v1/UpdateService/FirmwareInventory/bundle_active
       register: bkc_fw_raw
       delegate_to: localhost
+      when: bmc_check is success
       changed_when: false
 
     - name: Parse BKC firmware version
       set_fact:
         bkc_version: "{{ (bkc_fw_raw.stdout | from_json).Oem.VersionID.ComponentDetails }}"
+      when: bmc_check is success
 
     - name: Get Hardware System Information
       shell: |
@@ -149,6 +166,7 @@
       register: system_info_raw
       delegate_to: localhost
       changed_when: false
+      when: bmc_check is success
 
     - name: Parse Serial Number
       set_fact:
@@ -161,6 +179,7 @@
             | string
             | trim
           }}
+      when: bmc_check is success
 
     - name: Parse Model Name
       set_fact:
@@ -174,6 +193,7 @@
             )
             | default('N/A')
           }}
+      when: bmc_check is success
 
     - name: Get BIOS Version
       shell: |
@@ -181,6 +201,7 @@
       register: bios_raw
       delegate_to: localhost
       changed_when: false
+      when: bmc_check is success
 
     - name: Parse BIOS Version
       set_fact:
@@ -194,6 +215,7 @@
             )
             | default('N/A')
           }}
+      when: bmc_check is success
 
     - name: Get BMC Version
       shell: |
@@ -201,6 +223,7 @@
       register: bmc_raw
       delegate_to: localhost
       changed_when: false
+      when: bmc_check is success
 
     - name: Parse BMC Version
       set_fact:
@@ -211,6 +234,7 @@
               | default('N/A')
             )
           }}
+      when: bmc_check is success
 
     - name: Get CPLD Version
       shell: |
@@ -226,6 +250,7 @@
       register: cpld_version_raw
       delegate_to: localhost
       changed_when: false
+      when: bmc_check is success
 
     - name: Parse CPLD Version
       set_fact:
@@ -240,6 +265,27 @@
               | regex_replace('^V', '')
             )
           }}
+      when: bmc_check is success
+
+    - name: "Initialize system variables with defaults"
+      set_fact:
+        model_name: "{{ model_name | default('N/A', true) }}"
+        serial_number: "{{ serial_number | default('N/A', true) }}"
+        bios_version: "{{ bios_version | default('N/A', true) }}"
+        bmc_version: "{{ bmc_version | default('N/A', true) }}"
+        cpld_version: "{{ cpld_version | default('N/A', true) }}"
+        bkc_version: "{{ bkc_version | default('N/A', true) }}"
+        cpu_model: "{{ cpu_model | default('N/A', true) }}"
+        gpu_model_name: "{{ gpu_model_name | default('N/A', true) }}"
+        gpu_gfx: "{{ gpu_gfx | default('N/A', true) }}"
+        nic_display: "{{ nic_display | default('N/A', true) }}"
+        os_pretty: "{{ os_pretty | default('N/A', true) }}"
+        rocm_version: "{{ rocm_version | default('N/A', true) }}"
+        amdsmi_version: "{{ amdsmi_version | default('N/A', true) }}"
+        driver_version: "{{ driver_version | default('N/A', true) }}"
+        vram_mb: "{{ vram_mb | default(0) }}"
+        gpu_count: "{{ gpu_count | default(0) }}"
+        hostname_info: "{{ hostname_info | default('N/A', true) }}"
 
     - name: Show System Information
       debug:
@@ -255,7 +301,7 @@
           - "GPU: {{ gpu_count }} x {{ gpu_model_name }} ({{ gpu_gfx }}), ~{{ (vram_mb | int / 1024) | round(0) }} GB VRAM per GPU"
           - "NIC: {{ nic_display  }} | RoCE: {{ 'YES' if roce_enabled else 'NO' }}"
           - "Disk: {{ disk_group.stdout }}"
-          - "Hostname: {{ inventory_hostname }}"
+          - "Hostname: {{ hostname_info }}"
           - "OS: {{ os_pretty }}"
           - "Kernel: {{ ansible_kernel }}"
           - "ROCm Version: {{ rocm_version }}"

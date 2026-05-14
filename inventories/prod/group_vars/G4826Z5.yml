@@ -17,8 +17,9 @@ artifact_list:
   - amd/rocm-systems_6ed78ec7897206019f8956a6ca763ce939258d6a_20260324.tar.bz2
   - amd/rdma-perftest_5be2b4e99957cac651bbfe3d1425b80a862d70f7_20260324.tar.bz2
   - amd/rocm-device-metrics-exporter-v1.4.1.2.tar
+  - amd/mitac-rccl-perftest_latest.tar
 
 rocm_installer_map:
   rhel96: amd/rocm-offline-install-7.2-rhel96.run
   ubuntu2204: amd/rocm-offline-install-7.2-ubuntu2204.run
-  ubuntu2404: amd/rocm-offline-install-7.2-ubuntu2404.run
+  ubuntu2404: amd/rocm-installer_1.2.8.70203-61-90~24.04.run
