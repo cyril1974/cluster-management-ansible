@@ -1,3 +1,7 @@
+# --- Logging Configuration ---
+log_root: "./test_logs"
+host_summary_log: "{{ log_root }}/{{ timestamp }}_{{ inventory_hostname }}_summary.log"
+
 rccl_nodes:
   - p01-r01-n01
   - p01-r01-n02
@@ -29,6 +33,18 @@ expected_versions:
     K8s Version: "1.35.3"
     MIOpen Driver Version: "3.5.1"
 
+    rccl_thresholds:
+      AllReduce:     { max: 345.0, avg: 105.0 }
+      Reduce:        { max: 315.0, avg: 92.0 }
+      AllGather:     { max: 340.0, avg: 102.0 }
+      ReduceScatter: { max: 360.0, avg: 102.0 }
+      AllToAll:      { max: 83.0,  avg: 32.0 }
+      AllToAllv:     { max: 58.0,  avg: 23.0 }
+      Broadcast:     { max: 330.0, avg: 95.0 }
+      Gather:        { max: 93.0,  avg: 40.0 }
+      Scatter:       { max: 92.0,  avg: 41.0 }
+      SendRecv:      { max: 25.0,  avg: 12.0 }
+
   mi325x:
     # System Info
     System Model Name: "G8825Z5"
@@ -49,11 +65,23 @@ expected_versions:
     K8s Version: "1.29.15"
     MIOpen Driver Version: "3.5.1"
 
+    rccl_thresholds:
+      AllReduce:     { max: 345.0, avg: 105.0 }
+      Reduce:        { max: 315.0, avg: 92.0 }
+      AllGather:     { max: 340.0, avg: 102.0 }
+      ReduceScatter: { max: 360.0, avg: 102.0 }
+      AllToAll:      { max: 83.0,  avg: 32.0 }
+      AllToAllv:     { max: 58.0,  avg: 23.0 }
+      Broadcast:     { max: 330.0, avg: 95.0 }
+      Gather:        { max: 93.0,  avg: 40.0 }
+      Scatter:       { max: 92.0,  avg: 41.0 }
+      SendRecv:      { max: 25.0,  avg: 12.0 }
+
 host_profiles:
   p01-r01-n01: mi325x
-  p01-ro1-n02: mi325x
-  p01-ro1-n03: mi325x
-  p01-ro1-n04: mi325x
+  p01-r01-n02: mi325x
+  p01-r01-n03: mi325x
+  p01-r01-n04: mi325x
   mi355xs-1: mi355x
 
 bmc_info_map:
@@ -62,17 +90,17 @@ bmc_info_map:
     username: root
     password: P@ssw0rd
 
-  p01-r01-n01:
+  p01-r01-n02:
     ip: 192.168.21.102
     username: root
     password: P@ssw0rd
 
-  p01-r01-n01:
+  p01-r01-n03:
     ip: 192.168.21.103
     username: root
     password: P@ssw0rd
 
-  p01-r01-n01:
+  p01-r01-n04:
     ip: 192.168.21.104
     username: root
     password: P@ssw0rd
@@ -81,3 +109,4 @@ bmc_info_map:
     ip: 192.168.21.105
     username: root
     password: P@ssw0rd
+
