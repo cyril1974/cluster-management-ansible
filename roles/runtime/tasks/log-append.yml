@@ -1,0 +1,11 @@
+# This task appends a specific section of text into the host's summary log.
+# It uses 'blockinfile' to maintain clear boundaries between different test results.
+- name: Append section content to host summary log
+  delegate_to: localhost
+  become: false
+  blockinfile:
+    path: "{{ host_summary_log }}"
+    create: yes
+    # Mark the start and end of this section for better readability
+    marker: "# {mark} [ {{ log_section_title | default('TEST_SECTION') }} ]"
+    block: "{{ log_content }}"

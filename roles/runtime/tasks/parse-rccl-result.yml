@@ -1,0 +1,86 @@
+# 1. Search for all directories starting with 'rccltest_'
+- name: Find all RCCL test result directories
+  find:
+    paths: "/shared/rdma_test_results"
+    file_type: directory
+    patterns: "rccltest_*"
+  register: found_dirs
+
+# 2. Identify the latest directory
+- name: Identify the latest RCCL test directory
+  set_fact:
+    latest_rccl_dir: "{{ (found_dirs.files | sort(attribute='mtime', reverse=true) | first).path | default(None) }}"
+
+# 3. Read the performance summary file
+- name: Read performance_summary.txt
+  slurp:
+    src: "{{ latest_rccl_dir }}/bandwidth_plots/performance_summary.txt"
+  register: rccl_summary_raw
+  when: latest_rccl_dir is not none
+
+# 4. Process RCCL Results and Generate Unified Report
+- name: Generate Unified RCCL Performance and Validation Report
+  set_fact:
+    rccl_unified_report: |
+      {% set raw_text = rccl_summary_raw.content | b64decode -%}
+      {% set extracted_lines = raw_text | regex_findall('^- .*: Max BW = .*, Avg BW = .*', multiline=True) -%}
+      {% set thresholds = expected_versions[host_profiles[inventory_hostname]].rccl_thresholds | default({}) -%}
+      
+      [ PART 1 : RCCL Performance Data ]
+      ----------------------------------------------------------------------
+      {{ "%-15s" | format("Test Name") }} | {{ "%14s" | format("Max Bandwidth") }} | {{ "%16s" | format("Avg Bandwidth") }}
+      ----------------------------------------------------------------------
+      {% for line in extracted_lines -%}
+      {% set name = line | regex_replace('^- (.*?):.*', '\\1') -%}
+      {% set max_val = line | regex_search('Max BW = ([0-9.]+)', '\\1') | first -%}
+      {% set avg_val = line | regex_search('Avg BW = ([0-9.]+)', '\\1') | first -%}
+      {{ "%-15s" | format(name) }} : {{ "%8s" | format(max_val) }} GB/s | {{ "%10s" | format(avg_val) }} GB/s
+      {% endfor -%}
+      ----------------------------------------------------------------------
+
+      [ PART 2 : RCCL Validation Report ]
+      ====================================================================================================
+      RCCL Performance Validation Report (10 Tests)
+      ====================================================================================================
+      Host      : {{ inventory_hostname }}
+      Profile   : {{ host_profiles[inventory_hostname] | default('Unknown') }}
+      Directory : {{ latest_rccl_dir | basename }}
+      ----------------------------------------------------------------------------------------------------
+      {% macro check_perf(test_name) -%}
+        {% set actual_max = raw_text | regex_search(test_name + ': Max BW = ([0-9.]+)', '\\1') | first | default(0) | float -%}
+        {% set actual_avg = raw_content | default(raw_text) | regex_search(test_name + ': .* Avg BW = ([0-9.]+)', '\\1') | first | default(0) | float -%}
+        {% set target = thresholds[test_name] | default({'max': 0, 'avg': 0}) -%}
+        {% set max_pass = actual_max >= target.max -%}
+        {% set avg_pass = actual_avg >= target.avg -%}
+        {% set status = '[ PASS ]' if (max_pass and avg_pass) else '[ FAIL ]' -%}
+        {{ '%-14s' | format(test_name) }}: MAX: {{ '%7.2f' | format(actual_max) }} (Target: {{ '%-5s' | format(target.max) }}) {{ 'OK' if max_pass else '!!' }} | AVG: {{ '%7.3f' | format(actual_avg) }} (Target: {{ '%-5s' | format(target.avg) }}) {{ 'OK' if avg_pass else '!!' }} | {{ status }}
+      {%- endmacro -%}
+      {{ check_perf('AllReduce') }}
+      {{ check_perf('Reduce') }}
+      {{ check_perf('AllGather') }}
+      {{ check_perf('ReduceScatter') }}
+      {{ check_perf('AllToAll') }}
+      {{ check_perf('AllToAllv') }}
+      {{ check_perf('Broadcast') }}
+      {{ check_perf('Gather') }}
+      {{ check_perf('Scatter') }}
+      {{ check_perf('SendRecv') }}
+      ====================================================================================================
+  when: 
+    - rccl_summary_raw.content is defined
+    - host_profiles[inventory_hostname] is defined
+
+# 5. DEBUG: Show the combined report in console
+- name: Show Unified RCCL Report
+  debug:
+    msg: "{{ rccl_unified_report }}"
+  when: rccl_unified_report is defined
+
+# 6. LOGGING: Append the unified report to the log file
+- name: Append RCCL Report to Summary Log
+  include_tasks: log-append.yml
+  vars:
+    log_section_title: "RCCL_PERFORMANCE_AND_VALIDATION"
+    log_content: "{{ rccl_unified_report }}"
+  when: rccl_unified_report is defined
+
