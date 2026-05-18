@@ -45,13 +45,16 @@ wait_ready() {
     if ping -c 1 -W 2 "$host" >/dev/null 2>&1; then
 
       # ssh check after ping success
-      if ssh -o BatchMode=yes -o ConnectTimeout=3 "$host" "echo" >/dev/null 2>&1; then
+      if ssh -o BatchMode=yes -o ConnectTimeout=3 "mctadmin@$host" "echo" >/dev/null 2>&1; then
         log "[OK] $host is ready"
         return 0
+      else
+        log "[$host] ssh not ready..."
       fi
+    else
+      log "[$host] ping not ready..."
     fi
 
-    log "[$host] ping not ready..."
     sleep "$interval"
 
     elapsed=$((elapsed + interval))
@@ -79,7 +82,7 @@ run_group() {
     ./pxe-boot.sh "$host"
   done
 
-  sleep 3
+  sleep 5
 
   for host in $hosts; do
     log "[INFO] Checking node: $host"
