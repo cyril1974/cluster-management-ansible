@@ -8,3 +8,9 @@
     msg: "Reboot initiated by Ansible runtime role"
     reboot_timeout: 600
     test_command: whoami
+
+- name: Wait for SSH to become available after reboot
+  ansible.builtin.wait_for_connection:
+    delay: 5
+    timeout: 60
+    connect_timeout: 5

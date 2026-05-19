@@ -17,58 +17,76 @@
     src: "{{ latest_rccl_dir }}/bandwidth_plots/performance_summary.txt"
   register: rccl_summary_raw
   when: latest_rccl_dir is not none
+  ignore_errors: yes
 
 # 4. Process RCCL Results and Generate Unified Report
-- name: Generate Unified RCCL Performance and Validation Report
+- name: Prepare Unified RCCL Performance and Validation Report
   set_fact:
     rccl_unified_report: |
-      {% set raw_text = rccl_summary_raw.content | b64decode -%}
-      {% set extracted_lines = raw_text | regex_findall('^- .*: Max BW = .*, Avg BW = .*', multiline=True) -%}
-      {% set thresholds = expected_versions[host_profiles[inventory_hostname]].rccl_thresholds | default({}) -%}
-      
-      [ PART 1 : RCCL Performance Data ]
-      ----------------------------------------------------------------------
-      {{ "%-15s" | format("Test Name") }} | {{ "%14s" | format("Max Bandwidth") }} | {{ "%16s" | format("Avg Bandwidth") }}
-      ----------------------------------------------------------------------
-      {% for line in extracted_lines -%}
-      {% set name = line | regex_replace('^- (.*?):.*', '\\1') -%}
-      {% set max_val = line | regex_search('Max BW = ([0-9.]+)', '\\1') | first -%}
-      {% set avg_val = line | regex_search('Avg BW = ([0-9.]+)', '\\1') | first -%}
-      {{ "%-15s" | format(name) }} : {{ "%8s" | format(max_val) }} GB/s | {{ "%10s" | format(avg_val) }} GB/s
-      {% endfor -%}
-      ----------------------------------------------------------------------
+      {% if rccl_summary_raw.failed is not defined or not rccl_summary_raw.failed -%}
+        {# --- Case A: File exists, proceed with normal parsing --- #}
+        {% set raw_text = rccl_summary_raw.content | b64decode -%}
+        {% set extracted_lines = raw_text | regex_findall('^- .*: Max BW = .*, Avg BW = .*', multiline=True) -%}
+        {% set thresholds = expected_versions[host_profiles[inventory_hostname]].rccl_thresholds | default({}) -%}
 
-      [ PART 2 : RCCL Validation Report ]
-      ====================================================================================================
-      RCCL Performance Validation Report (10 Tests)
-      ====================================================================================================
-      Host      : {{ inventory_hostname }}
-      Profile   : {{ host_profiles[inventory_hostname] | default('Unknown') }}
-      Directory : {{ latest_rccl_dir | basename }}
-      ----------------------------------------------------------------------------------------------------
-      {% macro check_perf(test_name) -%}
-        {% set actual_max = raw_text | regex_search(test_name + ': Max BW = ([0-9.]+)', '\\1') | first | default(0) | float -%}
-        {% set actual_avg = raw_content | default(raw_text) | regex_search(test_name + ': .* Avg BW = ([0-9.]+)', '\\1') | first | default(0) | float -%}
-        {% set target = thresholds[test_name] | default({'max': 0, 'avg': 0}) -%}
-        {% set max_pass = actual_max >= target.max -%}
-        {% set avg_pass = actual_avg >= target.avg -%}
-        {% set status = '[ PASS ]' if (max_pass and avg_pass) else '[ FAIL ]' -%}
-        {{ '%-14s' | format(test_name) }}: MAX: {{ '%7.2f' | format(actual_max) }} (Target: {{ '%-5s' | format(target.max) }}) {{ 'OK' if max_pass else '!!' }} | AVG: {{ '%7.3f' | format(actual_avg) }} (Target: {{ '%-5s' | format(target.avg) }}) {{ 'OK' if avg_pass else '!!' }} | {{ status }}
-      {%- endmacro -%}
-      {{ check_perf('AllReduce') }}
-      {{ check_perf('Reduce') }}
-      {{ check_perf('AllGather') }}
-      {{ check_perf('ReduceScatter') }}
-      {{ check_perf('AllToAll') }}
-      {{ check_perf('AllToAllv') }}
-      {{ check_perf('Broadcast') }}
-      {{ check_perf('Gather') }}
-      {{ check_perf('Scatter') }}
-      {{ check_perf('SendRecv') }}
-      ====================================================================================================
-  when: 
-    - rccl_summary_raw.content is defined
-    - host_profiles[inventory_hostname] is defined
+        [ PART 1 : RCCL Performance Data ]
+        ----------------------------------------------------------------------
+        {{ "%-15s" | format("Test Name") }} | {{ "%14s" | format("Max Bandwidth") }} | {{ "%16s" | format("Avg Bandwidth") }}
+        ----------------------------------------------------------------------
+        {% for line in extracted_lines -%}
+        {% set name = line | regex_replace('^- (.*?):.*', '\\1') -%}
+        {% set max_val = line | regex_search('Max BW = ([0-9.]+)', '\\1') | first -%}
+        {% set avg_val = line | regex_search('Avg BW = ([0-9.]+)', '\\1') | first -%}
+        {{ "%-15s" | format(name) }} : {{ "%8s" | format(max_val) }} GB/s | {{ "%10s" | format(avg_val) }} GB/s
+        {% endfor -%}
+        ----------------------------------------------------------------------
+
+        [ PART 2 : RCCL Validation Report ]
+        ====================================================================================================
+        RCCL Performance Validation Report
+        Host      : {{ inventory_hostname }}
+        Profile   : {{ host_profiles[inventory_hostname] | default('Unknown') }}
+        Directory : {{ latest_rccl_dir | basename }}
+        ----------------------------------------------------------------------------------------------------
+        {% macro check_perf(test_name) -%}
+          {% set actual_max = raw_text | regex_search(test_name + ': Max BW = ([0-9.]+)', '\\1') | first | default(0) | float -%}
+          {% set actual_avg = raw_text | regex_search(test_name + ': .* Avg BW = ([0-9.]+)', '\\1') | first | default(0) | float -%}
+          {% set target = thresholds[test_name] | default({'max': 0, 'avg': 0}) -%}
+          {% set max_pass = actual_max >= target.max -%}
+          {% set avg_pass = actual_avg >= target.avg -%}
+          {% set status = '[ PASS ]' if (max_pass and avg_pass) else '[ FAIL ]' -%}
+          {{ '%-14s' | format(test_name) }}: MAX: {{ '%7.2f' | format(actual_max) }} (Target: {{ '%-5s' | format(target.max) }}) {{ 'OK' if max_pass else '!!' }} | AVG: {{ '%7.3f' | format(actual_avg) }} (Target: {{ '%-5s' | format(target.avg) }}) {{ 'OK' if avg_pass else '!!' }} | {{ status }}
+        {%- endmacro -%}
+        {{ check_perf('AllReduce') }}
+        {{ check_perf('Reduce') }}
+        {{ check_perf('AllGather') }}
+        {{ check_perf('ReduceScatter') }}
+        {{ check_perf('AllToAll') }}
+        {{ check_perf('AllToAllv') }}
+        {{ check_perf('Broadcast') }}
+        {{ check_perf('Gather') }}
+        {{ check_perf('Scatter') }}
+        {{ check_perf('SendRecv') }}
+        ====================================================================================================
+      {% else -%}
+        {# --- Case B: File is missing, generate custom error log --- #}
+        [ PART 1 : RCCL Performance Data ]
+        ----------------------------------------------------------------------
+        [ FAIL ] performance_summary.txt could not be found or read.
+        ----------------------------------------------------------------------
+
+        [ PART 2 : RCCL Validation Report ]
+        ====================================================================================================
+        RCCL Performance Validation Report (Missing File)
+        Host      : {{ inventory_hostname }}
+        Profile   : {{ host_profiles[inventory_hostname] | default('Unknown') }}
+        Directory : {{ latest_rccl_dir | basename }}
+        ----------------------------------------------------------------------------------------------------
+        Status    : [ FAIL ]
+        Reason    : Target result file does not exist at:
+                    {{ latest_rccl_dir }}/bandwidth_plots/performance_summary.txt
+        ====================================================================================================
+      {% endif -%}
 
 # 5. DEBUG: Show the combined report in console
 - name: Show Unified RCCL Report

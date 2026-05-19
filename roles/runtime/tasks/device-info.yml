@@ -145,6 +145,9 @@
       register: bmc_check
       delegate_to: localhost
       connection: local
+      vars:
+        ansible_become: false
+        ansible_become_user: "{{ ansible_user_id }}"
       ignore_errors: yes
 
     - name: Get BKC Firmware Version

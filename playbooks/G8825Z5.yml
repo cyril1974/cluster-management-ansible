@@ -3,22 +3,27 @@
   serial: 4
 
   pre_tasks:
-    - name: Initialize Global Logging Environment
-      block:
-        - name: Generate a universal timestamp for this execution
-          set_fact:
-            timestamp: "{{ lookup('pipe', 'date +%Y%m%d_%H%M%S') }}"
-          run_once: true
+    - name: Generate a universal timestamp for this execution
+      set_fact:
+        timestamp: "{{ lookup('pipe', 'date +%Y%m%d_%H%M%S') }}"
+      run_once: true
+      tags: always
 
-        - name: Ensure the local log directory exists on Ansible controller
-          file:
-            path: "./test_logs"
-            state: directory
-            mode: '0755'
-          run_once: true
-      # Delegate to localhost to manage logs on the control machine
+    - name: Ensure local log directory exists
       delegate_to: localhost
-      become: false
+      connection: local
+      run_once: true
+
+      vars:
+        ansible_become: false
+
+      file:
+        path: "{{ playbook_dir }}/test_logs"
+        state: directory
+        mode: '0755'
+        owner: "{{ lookup('env', 'USER') }}"
+        group: "{{ 'mctadmins' if lookup('env', 'USER') == 'mctadmin' else lookup('env', 'USER') }}"
+
       tags: always
 
   roles:
