@@ -30,7 +30,7 @@
 - name: define G8825Z5 routing binary
   set_fact:
     gpu_binaries:
-      - src: /opt/artifacts/mitac/setup_routing_G8825Z5.sh
+      - src: /opt/artifacts/mitac/setup_routing_mi325.sh
         dest: /usr/local/bin/setup_routing_mi3xx.sh
         mode: "0755"
   when: "'G8825Z5' in group_names"
@@ -38,10 +38,18 @@
 - name: define G4826Z5 routing binary
   set_fact:
     gpu_binaries:
-      - src: /opt/artifacts/mitac/setup_routing_G4826Z5.sh
+      - src: /opt/artifacts/mitac/setup_routing_mi355.sh
         dest: /usr/local/bin/setup_routing_mi3xx.sh
         mode: "0755"
   when: "'G4826Z5' in group_names"
+
+- name: define B8267 routing binary
+  set_fact:
+    gpu_binaries:
+      - src: /opt/artifacts/mitac/setup_routing_mi350.sh
+        dest: /usr/local/bin/setup_routing_mi3xx.sh
+        mode: "0755"
+  when: "'B8267' in group_names"
 
 # ======================================================
 # Merge final list

@@ -5,6 +5,9 @@
   set_fact:
     nic_template: >-
       {{
+        '99-network-naming-B8267.rules.j2'
+        if 'B8267' in group_names
+        else
         '99-network-naming-G8825Z5.rules.j2'
         if 'G8825Z5' in group_names
         else

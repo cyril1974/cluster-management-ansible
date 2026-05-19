@@ -7,7 +7,7 @@ artifact_list:
   - nic/install_nic_intel_e810.sh
   - mitac/disable_acs
   - mitac/disable_acs.service
-  - mitac/setup_routing_G8825Z5.sh
+  - mitac/setup_routing_mi350.sh
   - mitac/env.sh
   - mitac/dcqcn_pensando.sh
   - mitac/pfc_pensando.sh
