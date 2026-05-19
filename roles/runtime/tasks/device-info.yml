@@ -36,6 +36,7 @@
         count=$(echo "$smi" | grep -Ec '^\| [0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-9]')
         vram=$(echo "$smi" | grep -oE '[0-9]+/[0-9]+ MB' | head -1 | cut -d/ -f2 | awk '{print $1}')
         gfx=$(rocminfo 2>/dev/null | awk '/Name:/ && /gfx/ {print $2; exit}')
+        model=$(amd-smi static | awk '/NAME:/ {for(i=1;i<=NF;i++) if($i ~ /^MI/) {print $i; exit}}')
         miopen=$(MIOpenDriver --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
 
         echo "{
@@ -45,6 +46,7 @@
           \"count\": ${count:-0},
           \"vram\": ${vram:-0},
           \"gfx\": \"${gfx:-unknown}\",
+          \"model\": \"${model:-unknown}\",
           \"miopen\": \"${miopen:-N/A}\"
         }"
       register: gpu_raw
@@ -63,8 +65,8 @@
         miopen_version: "{{ gpu.miopen }}"
         gpu_model_name: >-
           {{
-            gpu_model_map[gpu.gfx]
-            | default('Unknown GPU (' ~ gpu.gfx ~ ')')
+            gpu_model_map[gpu.model]
+            | default('Unknown GPU (' ~ gpu.model ~ ')')
           }}
 
     - name: Check NIC Information
@@ -192,7 +194,7 @@
               (system_info_raw.stdout | default('{}') | from_json).Model
               | default('')
               | string
-              | regex_search('G[0-9]{4}Z[0-9]')
+              | regex_search('G[0-9]{4}Z[0-9]|B[0-9]{4}')
             )
             | default('N/A')
           }}

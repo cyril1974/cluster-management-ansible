@@ -9,8 +9,9 @@ rccl_nodes:
   - p01-r01-n04
 
 gpu_model_map:
-  gfx942: "AMD Instinct MI325X"
-  gfx950: "AMD Instinct MI355X"
+  MI325X: "AMD Instinct MI325X"
+  MI350X: "AMD Instinct MI350X"
+  MI355X: "AMD Instinct MI355X"
 
 expected_versions:
   mi355x:
@@ -31,6 +32,38 @@ expected_versions:
     AMDGPU Driver Version: "6.16.13"
     Docker Version: "Docker version 29.2.1, build a5c7197"
     K8s Version: "1.35.3"
+    MIOpen Driver Version: "3.5.1"
+
+    rccl_thresholds:
+      AllReduce:     { max: 345.0, avg: 105.0 }
+      Reduce:        { max: 315.0, avg: 92.0 }
+      AllGather:     { max: 340.0, avg: 102.0 }
+      ReduceScatter: { max: 360.0, avg: 102.0 }
+      AllToAll:      { max: 83.0,  avg: 32.0 }
+      AllToAllv:     { max: 58.0,  avg: 23.0 }
+      Broadcast:     { max: 330.0, avg: 95.0 }
+      Gather:        { max: 93.0,  avg: 40.0 }
+      Scatter:       { max: 92.0,  avg: 41.0 }
+      SendRecv:      { max: 25.0,  avg: 12.0 }
+
+  mi350x:
+    # System Info
+    System Model Name: "B8267"
+    BIOS Version: "1.01"
+    BMC Version: "1.04.0"
+    CPLD Version: "0.03"
+    BKC Version: "00.25.15.04"
+    # Hardware Specs
+    CPU: "2 x AMD EPYC 9755"
+    GPU: "8 x AMD Instinct MI350X"
+    # Software & Environment
+    OS: "Ubuntu 24.04.4 LTS"
+    Kernel: "6.8.0-100-generic"
+    ROCm Version: "7.2.3"
+    AMD SMI Version: "26.2.2+c2d9476115"
+    AMDGPU Driver Version: "6.16.13"
+    Docker Version: "Docker version 29.4.3, build 055a478"
+    K8s Version: "1.35.4"
     MIOpen Driver Version: "3.5.1"
 
     rccl_thresholds:
@@ -83,6 +116,7 @@ host_profiles:
   p01-r01-n03: mi325x
   p01-r01-n04: mi325x
   mi355xs-1: mi355x
+  mi350xs-1: mi350x
 
 bmc_info_map:
   p01-r01-n01:
@@ -107,6 +141,11 @@ bmc_info_map:
 
   mi355xs-1:
     ip: 192.168.21.105
+    username: root
+    password: P@ssw0rd
+
+  mi350xs-1:
+    ip: 10.99.254.135
     username: root
     password: P@ssw0rd
 
